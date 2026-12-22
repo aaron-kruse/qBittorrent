@@ -1,6 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2015-2025  Vladimir Golovnev <glassez@yandex.ru>
+ * Copyright (C) 2015-2026  Vladimir Golovnev <glassez@yandex.ru>
  * Copyright (C) 2006  Christophe Dumez <chris@qbittorrent.org>
  *
  * This program is free software; you can redistribute it and/or
@@ -40,6 +40,7 @@
 #include "sharelimits.h"
 #include "torrentannouncestatus.h"
 #include "torrentcontenthandler.h"
+#include "torrentoperatingmode.h"
 
 class QBitArray;
 class QByteArray;
@@ -62,22 +63,6 @@ namespace BitTorrent
     struct SSLParameters;
     struct TrackerEntry;
     struct TrackerEntryStatus;
-
-    // Using `Q_ENUM_NS()` without a wrapper namespace in our case is not advised
-    // since `Q_NAMESPACE` cannot be used when the same namespace resides at different files.
-    // https://www.kdab.com/new-qt-5-8-meta-object-support-namespaces/#comment-143779
-    inline namespace TorrentOperatingModeNS
-    {
-        Q_NAMESPACE
-
-        enum class TorrentOperatingMode
-        {
-            AutoManaged = 0,
-            Forced = 1
-        };
-
-        Q_ENUM_NS(TorrentOperatingMode)
-    }
 
     enum class TorrentState
     {
@@ -203,7 +188,7 @@ namespace BitTorrent
         virtual bool hasTag(const Tag &tag) const = 0;
         virtual bool addTag(const Tag &tag) = 0;
         virtual bool removeTag(const Tag &tag) = 0;
-        virtual void removeAllTags() = 0;
+        virtual void clearTags() = 0;
 
         virtual int piecesCount() const = 0;
         virtual int piecesHave() const = 0;
@@ -219,18 +204,9 @@ namespace BitTorrent
         virtual qlonglong timeSinceActivity() const = 0;
 
         // Share limits
-        virtual qreal ratioLimit() const = 0;
-        virtual void setRatioLimit(qreal limit) = 0;
-        virtual int seedingTimeLimit() const = 0;
-        virtual void setSeedingTimeLimit(int limit) = 0;
-        virtual int inactiveSeedingTimeLimit() const = 0;
-        virtual void setInactiveSeedingTimeLimit(int limit) = 0;
-        virtual ShareLimitAction shareLimitAction() const = 0;
-        virtual void setShareLimitAction(ShareLimitAction action) = 0;
-        virtual qreal effectiveRatioLimit() const = 0;
-        virtual int effectiveSeedingTimeLimit() const = 0;
-        virtual int effectiveInactiveSeedingTimeLimit() const = 0;
-        virtual ShareLimitAction effectiveShareLimitAction() const = 0;
+        virtual const ShareLimits &shareLimits() const = 0;
+        virtual void setShareLimits(ShareLimits shareLimits) = 0;
+        virtual ShareLimits effectiveShareLimits() const = 0;
 
         virtual PathList filePaths() const = 0;
         virtual PathList actualFilePaths() const = 0;

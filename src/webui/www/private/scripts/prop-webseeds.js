@@ -74,18 +74,17 @@ window.qBittorrent.PropWebseeds ??= (() => {
                     return;
 
                 const selectedWebseeds = torrentWebseedsTable.selectedRowsIds();
-                torrentWebseedsTable.clear();
 
                 const webseeds = await response.json();
-                if (webseeds) {
-                    // Update WebSeeds data
-                    webseeds.each((webseed) => {
-                        torrentWebseedsTable.updateRowData({
-                            rowId: webseed.url,
-                            url: webseed.url,
-                        });
-                    });
+
+                const rows = new Map();
+                if (webseeds instanceof Array) {
+                    for (const seed of webseeds) {
+                        const rowId = seed.url;
+                        rows.set(rowId, { rowId: rowId, url: seed.url });
+                    }
                 }
+                torrentWebseedsTable.setRows(rows);
 
                 torrentWebseedsTable.updateTable(false);
 
@@ -150,7 +149,7 @@ window.qBittorrent.PropWebseeds ??= (() => {
 
         new MochaUI.Window({
             id: "webseedsPage",
-            title: "QBT_TR(Add web seeds)QBT_TR[CONTEXT=HttpServer]",
+            title: "QBT_TR_JS(Add web seeds)QBT_TR[CONTEXT=HttpServer]",
             loadMethod: "iframe",
             contentURL: `addwebseeds.html?v=${CACHEID}&hash=${current_hash}`,
             scrollbars: true,
@@ -179,7 +178,7 @@ window.qBittorrent.PropWebseeds ??= (() => {
 
         new MochaUI.Window({
             id: "webseedsPage",
-            title: "QBT_TR(Web seed editing)QBT_TR[CONTEXT=PropertiesWidget]",
+            title: "QBT_TR_JS(Web seed editing)QBT_TR[CONTEXT=PropertiesWidget]",
             loadMethod: "iframe",
             contentURL: `editwebseed.html?v=${CACHEID}&hash=${current_hash}&url=${encodeURIComponent(webseedUrl)}`,
             scrollbars: true,

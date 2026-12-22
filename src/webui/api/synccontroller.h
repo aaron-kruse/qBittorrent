@@ -1,6 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2018-2025  Vladimir Golovnev <glassez@yandex.ru>
+ * Copyright (C) 2018-2026  Vladimir Golovnev <glassez@yandex.ru>
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -35,8 +35,6 @@
 #include "base/tag.h"
 #include "apicontroller.h"
 
-class PeerHostNameResolver;
-
 namespace BitTorrent
 {
     class Torrent;
@@ -48,8 +46,7 @@ class SyncController : public APIController
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(SyncController)
 
-public:
-    explicit SyncController(PeerHostNameResolver *peerHostNameResolver, IApplication *app, QObject *parent = nullptr);
+    using APIController::APIController;
 
 public slots:
     void updateFreeDiskSpace(qint64 freeDiskSpace);
@@ -68,22 +65,22 @@ private:
     void onSubcategoriesSupportChanged();
     void onTagAdded(const Tag &tag);
     void onTagRemoved(const Tag &tag);
-    void onTorrentAdded(BitTorrent::Torrent *torrent);
-    void onTorrentAboutToBeRemoved(BitTorrent::Torrent *torrent);
-    void onTorrentCategoryChanged(BitTorrent::Torrent *torrent, const QString &oldCategory);
-    void onTorrentMetadataReceived(BitTorrent::Torrent *torrent);
-    void onTorrentStopped(BitTorrent::Torrent *torrent);
-    void onTorrentStarted(BitTorrent::Torrent *torrent);
-    void onTorrentSavePathChanged(BitTorrent::Torrent *torrent);
-    void onTorrentSavingModeChanged(BitTorrent::Torrent *torrent);
-    void onTorrentTagAdded(BitTorrent::Torrent *torrent, const Tag &tag);
-    void onTorrentTagRemoved(BitTorrent::Torrent *torrent, const Tag &tag);
+    void onTorrentAdded(const BitTorrent::Torrent *torrent);
+    void onTorrentAboutToBeRemoved(const BitTorrent::Torrent *torrent);
+    void onTorrentCategoryChanged(const BitTorrent::Torrent *torrent, const QString &oldCategory);
+    void onTorrentMetadataReceived(const BitTorrent::Torrent *torrent);
+    void onTorrentStopped(const BitTorrent::Torrent *torrent);
+    void onTorrentStarted(const BitTorrent::Torrent *torrent);
+    void onTorrentSavePathChanged(const BitTorrent::Torrent *torrent);
+    void onTorrentSavingModeChanged(const BitTorrent::Torrent *torrent);
+    void onTorrentTagAdded(const BitTorrent::Torrent *torrent, const Tag &tag);
+    void onTorrentTagRemoved(const BitTorrent::Torrent *torrent, const Tag &tag);
+    void onTorrentInfoHashChanged(const BitTorrent::Torrent *torrent, const BitTorrent::InfoHash &prevInfoHash);
     void onTorrentsUpdated(const QList<BitTorrent::Torrent *> &torrents);
     void onTorrentTrackersChanged(BitTorrent::Torrent *torrent);
     void onTorrentTrackerEntryStatusesUpdated(const BitTorrent::Torrent *torrent
             , const QHash<QString, BitTorrent::TrackerEntryStatus> &updatedTrackers);
 
-    PeerHostNameResolver *m_peerHostNameResolver = nullptr;
     qint64 m_freeDiskSpace = 0;
 
     QVariantMap m_lastPeersResponse;

@@ -1,5 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
+ * Copyright (C) 2026  Vladimir Golovnev <glassez@yandex.ru>
  * Copyright (C) 2016 Eugene Shalygin
  *
  * This program is free software; you can redistribute it and/or
@@ -31,15 +32,16 @@
 #include <memory>
 #include <stdexcept>
 
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QStyle>
 #include <QToolButton>
 
-#include "base/utils/fs.h"
 #include "fspathedit_p.h"
 
 namespace
@@ -76,6 +78,7 @@ private:
     void modeChanged();
     void browseActionTriggered();
     QString dialogCaptionOrDefault() const;
+    void updateAccessibleNames();
 
     FileSystemPathEdit *q_ptr = nullptr;
     std::unique_ptr<Private::IFileEditorWithCompletion> m_editor;
@@ -83,7 +86,6 @@ private:
     QToolButton *m_browseBtn = nullptr;
     QString m_fileNameFilter;
     Mode m_mode = FileSystemPathEdit::Mode::FileOpen;
-    Path m_lastSignaledPath;
     QString m_dialogCaption;
     Private::FileSystemPathValidator *m_validator = nullptr;
 };
@@ -102,6 +104,7 @@ FileSystemPathEdit::FileSystemPathEditPrivate::FileSystemPathEditPrivate(
     m_browseAction->setToolTip(browseButtonFullText.tr().remove(u'&'));
 
     m_browseBtn->setDefaultAction(m_browseAction);
+    m_browseBtn->setAccessibleName(browseButtonFullText.tr().remove(u'&'));
 
     m_validator->setStrictMode(false);
 
@@ -111,14 +114,27 @@ FileSystemPathEdit::FileSystemPathEditPrivate::FileSystemPathEditPrivate(
     modeChanged();
 }
 
+void FileSystemPathEdit::FileSystemPathEditPrivate::updateAccessibleNames()
+{
+    Q_Q(FileSystemPathEdit);
+
+    // accessibility clients reach the inner edit widget, not this composite widget,
+    // so hand it the name that Qt resolves for this widget, e.g. from its buddy label
+    const QAccessibleInterface *accessibleInterface = QAccessible::queryAccessibleInterface(q);
+    const QString name = accessibleInterface ? accessibleInterface->text(QAccessible::Name) : q->accessibleName();
+
+    m_editor->widget()->setAccessibleName(name);
+    m_editor->widget()->setAccessibleDescription(q->accessibleDescription());
+}
+
 void FileSystemPathEdit::FileSystemPathEditPrivate::browseActionTriggered()
 {
     Q_Q(FileSystemPathEdit);
 
-    const Path currentDirectory = (m_mode == FileSystemPathEdit::Mode::DirectoryOpen) || (m_mode == FileSystemPathEdit::Mode::DirectorySave)
-            ? q->selectedPath()
-            : q->selectedPath().parentPath();
-    const Path initialDirectory = currentDirectory.isAbsolute() ? currentDirectory : (Utils::Fs::homePath() / currentDirectory);
+    const Path currentPath = q->getResolvedPath();
+    const Path initialDirectory = (m_mode == FileSystemPathEdit::Mode::DirectoryOpen) || (m_mode == FileSystemPathEdit::Mode::DirectorySave)
+            ? currentPath
+            : currentPath.parentPath();
 
     QString filter = q->fileNameFilter();
     QString newPath;
@@ -196,6 +212,22 @@ FileSystemPathEdit::FileSystemPathEdit(Private::IFileEditorWithCompletion *edito
     connect(d->m_browseAction, &QAction::triggered, this, [this]() { this->d_func()->browseActionTriggered(); });
 }
 
+bool FileSystemPathEdit::event(QEvent *event)
+{
+    // buddies from setupUi() are in place at polish time; repeat on show for later names
+    switch (event->type())
+    {
+    case QEvent::Polish:
+    case QEvent::Show:
+        d_func()->updateAccessibleNames();
+        break;
+    default:
+        break;
+    }
+
+    return QWidget::event(event);
+}
+
 FileSystemPathEdit::~FileSystemPathEdit()
 {
     delete d_ptr;
@@ -203,16 +235,29 @@ FileSystemPathEdit::~FileSystemPathEdit()
 
 Path FileSystemPathEdit::selectedPath() const
 {
-    return Path(editWidgetText());
+    return m_path;
 }
 
-void FileSystemPathEdit::setSelectedPath(const Path &val)
+void FileSystemPathEdit::setSelectedPath(const Path &path)
 {
-    Q_D(FileSystemPathEdit);
+    if (path != m_path)
+        setEditWidgetText(path.toString());
+}
 
-    const QString nativePath = val.toString();
-    setEditWidgetText(nativePath);
-    d->m_editor->widget()->setToolTip(nativePath);
+Path FileSystemPathEdit::basePath() const
+{
+    return m_basePath;
+}
+
+void FileSystemPathEdit::setBasePath(const Path &basePath)
+{
+    if (basePath == m_basePath)
+        return;
+
+    m_basePath = basePath;
+
+    Q_D(FileSystemPathEdit);
+    d->m_editor->widget()->setToolTip(getResolvedPath().toString());
 }
 
 QString FileSystemPathEdit::fileNameFilter() const
@@ -252,13 +297,13 @@ void FileSystemPathEdit::setFileNameFilter(const QString &val)
 #endif
 }
 
-Path FileSystemPathEdit::placeholder() const
+QString FileSystemPathEdit::placeholder() const
 {
     Q_D(const FileSystemPathEdit);
     return d->m_editor->placeholder();
 }
 
-void FileSystemPathEdit::setPlaceholder(const Path &val)
+void FileSystemPathEdit::setPlaceholder(const QString &val)
 {
     Q_D(FileSystemPathEdit);
     d->m_editor->setPlaceholder(val);
@@ -278,14 +323,15 @@ void FileSystemPathEdit::setBriefBrowseButtonCaption(bool brief)
 
 void FileSystemPathEdit::onPathEdited()
 {
-    Q_D(FileSystemPathEdit);
-
-    const Path newPath = selectedPath();
-    if (newPath != d->m_lastSignaledPath)
+    const Path newPath {editWidgetText()};
+    if (newPath != m_path)
     {
-        emit selectedPathChanged(newPath);
-        d->m_lastSignaledPath = newPath;
-        d->m_editor->widget()->setToolTip(editWidgetText());
+        m_path = newPath;
+
+        Q_D(FileSystemPathEdit);
+        d->m_editor->widget()->setToolTip(getResolvedPath().toString());
+
+        emit selectedPathChanged(m_path);
     }
 }
 
@@ -318,6 +364,11 @@ QWidget *FileSystemPathEdit::editWidgetImpl() const
 {
     Q_D(const FileSystemPathEdit);
     return d->m_editor->widget();
+}
+
+Path FileSystemPathEdit::getResolvedPath() const
+{
+    return m_path.isAbsolute() ? m_path : (m_basePath / m_path);
 }
 
 // ------------------------- FileSystemPathLineEdit ----------------------

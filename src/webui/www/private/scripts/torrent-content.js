@@ -137,7 +137,7 @@ window.qBittorrent.TorrentContent ??= (() => {
         checkbox.type = "checkbox";
         checkbox.setAttribute("data-id", id);
         checkbox.setAttribute("data-file-id", fileId);
-        checkbox.addEventListener("click", fileCheckboxClicked);
+        checkbox.addEventListener("click", (event) => fileCheckboxClicked(event));
 
         updateCheckbox(checkbox, checked);
         return checkbox;
@@ -176,15 +176,15 @@ window.qBittorrent.TorrentContent ??= (() => {
         select.setAttribute("data-id", id);
         select.setAttribute("data-file-id", fileId);
         select.classList.add("combo_priority");
-        select.addEventListener("change", fileComboboxChanged);
+        select.addEventListener("change", (event) => fileComboboxChanged(event));
 
-        select.appendChild(createOption(FilePriority.Ignored, (FilePriority.Ignored === selectedPriority), "QBT_TR(Do not download)QBT_TR[CONTEXT=PropListDelegate]"));
-        select.appendChild(createOption(FilePriority.Normal, (FilePriority.Normal === selectedPriority), "QBT_TR(Normal)QBT_TR[CONTEXT=PropListDelegate]"));
-        select.appendChild(createOption(FilePriority.High, (FilePriority.High === selectedPriority), "QBT_TR(High)QBT_TR[CONTEXT=PropListDelegate]"));
-        select.appendChild(createOption(FilePriority.Maximum, (FilePriority.Maximum === selectedPriority), "QBT_TR(Maximum)QBT_TR[CONTEXT=PropListDelegate]"));
+        select.appendChild(createOption(FilePriority.Ignored, (FilePriority.Ignored === selectedPriority), "QBT_TR_JS(Do not download)QBT_TR[CONTEXT=PropListDelegate]"));
+        select.appendChild(createOption(FilePriority.Normal, (FilePriority.Normal === selectedPriority), "QBT_TR_JS(Normal)QBT_TR[CONTEXT=PropListDelegate]"));
+        select.appendChild(createOption(FilePriority.High, (FilePriority.High === selectedPriority), "QBT_TR_JS(High)QBT_TR[CONTEXT=PropListDelegate]"));
+        select.appendChild(createOption(FilePriority.Maximum, (FilePriority.Maximum === selectedPriority), "QBT_TR_JS(Maximum)QBT_TR[CONTEXT=PropListDelegate]"));
 
         // "Mixed" priority is for display only; it shouldn't be selectable
-        const mixedPriorityOption = createOption(FilePriority.Mixed, (FilePriority.Mixed === selectedPriority), "QBT_TR(Mixed)QBT_TR[CONTEXT=PropListDelegate]");
+        const mixedPriorityOption = createOption(FilePriority.Mixed, (FilePriority.Mixed === selectedPriority), "QBT_TR_JS(Mixed)QBT_TR[CONTEXT=PropListDelegate]");
         mixedPriorityOption.disabled = true;
         select.appendChild(mixedPriorityOption);
 
@@ -212,59 +212,32 @@ window.qBittorrent.TorrentContent ??= (() => {
 
     const getComboboxPriority = (id) => {
         const node = torrentFilesTable.getNode(id.toString());
-        return normalizePriority(node.priority, 10);
+        return normalizePriority(node.priority);
     };
 
     const switchGlobalCheckboxState = (e) => {
         e.stopPropagation();
 
-        const rowIds = [];
-        const fileIds = [];
-        const checkbox = document.getElementById("tristate_cb");
-        const priority = (checkbox.state === TriState.Checked) ? FilePriority.Ignored : FilePriority.Normal;
-
-        if (checkbox.state === TriState.Checked) {
-            setCheckboxUnchecked(checkbox);
-            for (const row of torrentFilesTable.rows) {
-                const rowId = row.rowId;
-                const node = torrentFilesTable.getNode(rowId);
-                const fileId = node.fileId;
-                const isChecked = (node.checked === TriState.Checked);
-                if (isChecked) {
-                    rowIds.push(rowId);
-                    fileIds.push(fileId);
-                }
-            }
-        }
-        else {
-            setCheckboxChecked(checkbox);
-            for (const row of torrentFilesTable.rows) {
-                const rowId = row.rowId;
-                const node = torrentFilesTable.getNode(rowId);
-                const fileId = node.fileId;
-                const isUnchecked = (node.checked === TriState.Unchecked);
-                if (isUnchecked) {
-                    rowIds.push(rowId);
-                    fileIds.push(fileId);
-                }
-            }
-        }
-
-        if (rowIds.length > 0) {
-            setFilePriority(rowIds, fileIds, priority);
-            for (const id of rowIds)
-                updateParentFolder(id);
-        }
-    };
-
-    const updateGlobalCheckbox = () => {
-        const checkbox = document.getElementById("tristate_cb");
-        if (torrentFilesTable.isAllCheckboxesChecked())
-            setCheckboxChecked(checkbox);
-        else if (torrentFilesTable.isAllCheckboxesUnchecked())
+        const checkbox = e.target;
+        const checked = (checkbox.state === TriState.Checked) ? TriState.Unchecked : TriState.Checked;
+        if (checked === TriState.Unchecked)
             setCheckboxUnchecked(checkbox);
         else
-            setCheckboxPartial(checkbox);
+            setCheckboxChecked(checkbox);
+
+        const fileIds = [];
+        const priority = (checkbox.state === TriState.Checked) ? FilePriority.Normal : FilePriority.Ignored;
+        for (const row of torrentFilesTable.rows.values()) {
+            const node = torrentFilesTable.getNode(row.rowId);
+            if (onFilePriorityChanged && (node.priority !== priority))
+                fileIds.push(node.fileId);
+            node.priority = priority;
+            node.checked = checked;
+        }
+        torrentFilesTable.updateTable(true);
+
+        if (onFilePriorityChanged)
+            onFilePriorityChanged(fileIds, priority);
     };
 
     const setCheckboxChecked = (checkbox) => {
@@ -320,7 +293,7 @@ window.qBittorrent.TorrentContent ??= (() => {
         });
 
         addRowsToTable(rows);
-        updateGlobalCheckbox();
+        torrentFilesTable.updateHeaderCheckbox();
     };
 
     const addRowsToTable = (rows) => {
@@ -419,7 +392,7 @@ window.qBittorrent.TorrentContent ??= (() => {
     const updateParentFolder = (id) => {
         const updateComplete = () => {
             // we've finished recursing
-            updateGlobalCheckbox();
+            torrentFilesTable.updateHeaderCheckbox();
             torrentFilesTable.calculateRemaining();
             torrentFilesTable.updateTable(true);
         };
@@ -492,7 +465,39 @@ window.qBittorrent.TorrentContent ??= (() => {
                         onFileRenameHandler(torrentFilesTable.selectedRows, nodes);
                     }
                 },
+                Download: async (element, ref) => {
+                    for (const url of getSelectedFilesURL()) {
+                        await window.qBittorrent.Misc.downloadFileStream(url);
 
+                        // https://stackoverflow.com/questions/53560991/automatic-file-downloads-limited-to-10-files-on-chrome-browser
+                        await window.qBittorrent.Misc.sleep(1000);
+                    }
+                },
+                CopyPath: async (element, ref) => {
+                    const torrentID = torrentsTable.getCurrentTorrentID();
+                    const torrentRow = torrentsTable.getRow(torrentID);
+                    const savePath = torrentsTable.getRowData(torrentRow, true).save_path;
+
+                    const files = [];
+                    for (const rowID of torrentFilesTable.selectedRowsIds()) {
+                        const names = [];
+                        for (let node = torrentFilesTable.getNode(rowID);; node = node.parent) {
+                            names.push(node.name);
+                            if (node.depth <= 0)
+                                break;
+                        }
+                        names.push(savePath);
+                        names.reverse();
+
+                        files.push(names.join(window.qBittorrent.Filesystem.getServerPathSeparator()));
+                    }
+
+                    await clipboardCopy(files.join("\n"));
+                },
+                CopyDownloadURL: async (element, ref) => {
+                    const url = getSelectedFilesURL().join("\n");
+                    await clipboardCopy(url);
+                },
                 FilePrioIgnore: (element, ref) => {
                     filesPriorityMenuClicked(FilePriority.Ignored);
                 },
@@ -510,20 +515,43 @@ window.qBittorrent.TorrentContent ??= (() => {
                 x: 0,
                 y: 2
             },
+            onShow: function() {
+                let hasFolder = false;
+                let isAllComplete = true;
+                for (const rowID of torrentFilesTable.selectedRowsIds()) {
+                    const node = torrentFilesTable.getNode(rowID);
+                    const isFullyDownloaded = node.progress >= 100;
+
+                    if (node.isFolder)
+                        hasFolder = true;
+                    if (!isFullyDownloaded)
+                        isAllComplete = false;
+                }
+
+                // add torrent file list doesn't have "CopyDownloadURL", "Download" actions yet
+                if (torrentFilesTable.constructor.name === "AddTorrentFilesTable")
+                    return;
+
+                const fileOnlyActions = ["CopyDownloadURL", "Download"];
+                if (hasFolder) {
+                    for (const action of fileOnlyActions) {
+                        this.setEnabled(action, false)
+                            .setTooltip(action, "QBT_TR_JS(Not available for folders)QBT_TR[CONTEXT=TorrentContent]");
+                    }
+                }
+                else {
+                    // only files are selected
+                    for (const action of fileOnlyActions) {
+                        this.setEnabled(action, isAllComplete)
+                            .setTooltip(action, (isAllComplete ? "" : "QBT_TR_JS(Unavailable until all selected files are downloaded)QBT_TR[CONTEXT=TorrentContent]"));
+                    }
+                }
+            }
         });
 
         torrentFilesTable.setup(tableId, "torrentFilesTableFixedHeaderDiv", torrentFilesContextMenu);
-        // inject checkbox into table header
-        const tableHeaders = document.querySelectorAll("#torrentFilesTableFixedHeaderDiv .dynamicTableHeader th");
-        if (tableHeaders.length > 0) {
-            const checkbox = document.createElement("input");
-            checkbox.type = "checkbox";
-            checkbox.id = "tristate_cb";
-            checkbox.addEventListener("click", switchGlobalCheckboxState);
-
-            const checkboxTH = tableHeaders[0];
-            checkboxTH.appendChild(checkbox);
-        }
+        torrentFilesTable.headerCheckboxClickHandler = switchGlobalCheckboxState;
+        torrentFilesTable.injectHeaderCheckbox();
 
         // default sort by name column
         if (torrentFilesTable.getSortedColumn() === null)
@@ -555,6 +583,24 @@ window.qBittorrent.TorrentContent ??= (() => {
     const clearFilterInputTimer = () => {
         clearTimeout(torrentFilesFilterInputTimer);
         torrentFilesFilterInputTimer = -1;
+    };
+
+    const getSelectedFilesURL = () => {
+        const torrentID = torrentsTable.getCurrentTorrentID();
+        if (torrentID.length === 0)
+            return [];
+
+        const urls = [];
+        for (const rowId of torrentFilesTable.selectedRowsIds()) {
+            const node = torrentFilesTable.getNode(rowId);
+            const url = new URL("api/v2/torrents/downloadFile", window.location);
+            url.search = new URLSearchParams({
+                hash: torrentID,
+                file: node.fileId
+            });
+            urls.push(url.toString());
+        }
+        return urls;
     };
 
     return exports();

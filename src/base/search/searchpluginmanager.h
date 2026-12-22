@@ -29,26 +29,29 @@
 
 #pragma once
 
-#include <QHash>
-#include <QMetaType>
+#include <boost/multi_index_container.hpp>
+#include <boost/multi_index/hashed_index.hpp>
+#include <boost/multi_index/key.hpp>
+#include <boost/multi_index/tag.hpp>
+
+#include <QtContainerFwd>
 #include <QObject>
 #include <QProcessEnvironment>
 
 #include "base/path.h"
 #include "base/utils/version.h"
 
-using PluginVersion = Utils::Version<2>;
-Q_DECLARE_METATYPE(PluginVersion)
+using SearchPluginVersion = Utils::Version<3, 1>;
 
 namespace Net
 {
     struct DownloadResult;
 }
 
-struct PluginInfo
+struct SearchPluginInfo
 {
     QString name;
-    PluginVersion version;
+    SearchPluginVersion version;
     QString fullName;
     QString url;
     QStringList supportedCategories;
@@ -75,22 +78,22 @@ public:
     QStringList enabledPlugins() const;
     QStringList supportedCategories() const;
     QStringList getPluginCategories(const QString &pluginName) const;
-    PluginInfo *pluginInfo(const QString &name) const;
-    QString pluginNameBySiteURL(const QString &siteURL) const;
+    SearchPluginInfo *pluginInfo(const QString &name) const;
+    SearchPluginInfo *pluginInfoBySiteURL(const QString &siteURL) const;
 
     void enablePlugin(const QString &name, bool enabled = true);
     void updatePlugin(const QString &name);
     void installPlugin(const QString &source);
     bool uninstallPlugin(const QString &name);
-    static void updateIconPath(PluginInfo *plugin);
+    static void updateIconPath(SearchPluginInfo *plugin);
     void checkForUpdates();
 
     SearchHandler *startSearch(const QString &pattern, const QString &category, const QStringList &usedPlugins);
     SearchDownloadHandler *downloadTorrent(const QString &pluginName, const QString &url);
 
-    QProcessEnvironment proxyEnvironment() const;
+    QProcessEnvironment processEnvironment() const;
 
-    static PluginVersion getPluginVersion(const Path &filePath);
+    static SearchPluginVersion getPluginVersion(const Path &filePath);
     static QString categoryFullName(const QString &categoryName);
     QString pluginFullName(const QString &pluginName) const;
     static Path pluginsLocation();
@@ -104,19 +107,24 @@ signals:
     void pluginUpdated(const QString &name);
     void pluginUpdateFailed(const QString &name, const QString &reason);
 
-    void checkForUpdatesFinished(const QHash<QString, PluginVersion> &updateInfo);
+    void checkForUpdatesFinished(const QHash<QString, SearchPluginVersion> &updateInfo);
     void checkForUpdatesFailed(const QString &reason);
 
-private:
+private slots:
+    void versionInfoDownloadFinished(const Net::DownloadResult &result);
+    void pluginDownloadFinished(const Net::DownloadResult &result);
+
     void applyProxySettings();
+    void updateProcessEnvironment();
+
+private:
+    void applyProcessLimit();
+
     void update();
     void updateNova();
     void parseVersionInfo(const QByteArray &info);
-    void installPlugin_impl(const QString &name, const Path &path);
-    bool isUpdateNeeded(const QString &pluginName, const PluginVersion &newVersion) const;
-
-    void versionInfoDownloadFinished(const Net::DownloadResult &result);
-    void pluginDownloadFinished(const Net::DownloadResult &result);
+    void installPlugin_impl(const QString &name, const Path &srcPath);
+    bool isUpdateNeeded(const QString &pluginName, const SearchPluginVersion &newVersion) const;
 
     static Path pluginPath(const QString &name);
 
@@ -124,6 +132,13 @@ private:
 
     const QString m_updateUrl;
 
-    QHash<QString, PluginInfo*> m_plugins;
-    QProcessEnvironment m_proxyEnv;
+    using Plugins = boost::multi_index_container<
+        SearchPluginInfo *,
+        boost::multi_index::indexed_by<
+            boost::multi_index::hashed_unique<boost::multi_index::tag<struct ByName>, boost::multi_index::key<&SearchPluginInfo::name>>,
+            // allow multiple plugins for the same site when they have different plugin names
+            boost::multi_index::hashed_non_unique<boost::multi_index::tag<struct BySiteURL>, boost::multi_index::key<&SearchPluginInfo::url>>>>;
+    Plugins m_plugins;
+
+    QProcessEnvironment m_processEnvironment;
 };

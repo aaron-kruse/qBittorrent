@@ -62,6 +62,8 @@ class TorrentCreatorDialog;
 class TransferListFiltersWidget;
 class TransferListWidget;
 
+struct PluginInfo;
+
 #ifdef Q_OS_MACOS
 namespace MacUtils
 {
@@ -136,6 +138,9 @@ private slots:
 
     void addToolbarContextMenu();
     void manageCookies();
+#ifdef ENABLE_PLUGINS
+    void managePlugins();
+#endif
 
     void downloadFromURLList(const QStringList &urlList);
     void updateAltSpeedsBtn(bool alternative);
@@ -178,9 +183,7 @@ private slots:
     void toolbarTextBeside();
     void toolbarTextUnder();
     void toolbarFollowSystem();
-#ifdef Q_OS_MACOS
-    void on_actionCloseWindow_triggered();
-#else
+#ifndef Q_OS_MACOS
     void toggleVisibility();
 #endif
 #ifdef Q_OS_WIN
@@ -206,6 +209,12 @@ private:
 #ifdef Q_OS_WIN
     void installPython();
     bool verifyPythonInstaller(const Path &installerPath) const;
+#endif
+
+#ifdef ENABLE_PLUGINS
+    void populatePluginsMenu();
+    void addPluginsMenuItem(const PluginInfo &pluginInfo);
+    void removePluginsMenuItem(const QString &pluginID);
 #endif
 
     Ui::MainWindow *m_ui = nullptr;
@@ -262,7 +271,10 @@ private:
     QTimer *m_programUpdateTimer = nullptr;
 #endif
 #ifdef Q_OS_MACOS
+    bool m_hideOnFullScreenExit = false;
     std::unique_ptr<MacUtils::Badger> m_badger;
     std::unique_ptr<MacUtils::StatusItem> m_statusItem;
 #endif
+
+    QHash<QString, QAction *> m_pluginActions;
 };

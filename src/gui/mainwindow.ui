@@ -35,7 +35,7 @@
      <x>0</x>
      <y>0</y>
      <width>914</width>
-     <height>22</height>
+     <height>20</height>
     </rect>
    </property>
    <widget class="QMenu" name="menuEdit">
@@ -92,7 +92,6 @@
     </property>
     <addaction name="actionOpen"/>
     <addaction name="actionDownloadFromURL"/>
-    <addaction name="actionCloseWindow"/>
     <addaction name="separator"/>
     <addaction name="actionExit"/>
    </widget>
@@ -125,10 +124,18 @@
     <addaction name="separator"/>
     <addaction name="actionLock"/>
    </widget>
+   <widget class="QMenu" name="menuPlugins">
+    <property name="title">
+     <string>&amp;Plugins</string>
+    </property>
+    <addaction name="actionManagePlugins"/>
+    <addaction name="separator"/>
+   </widget>
    <addaction name="menuFile"/>
    <addaction name="menuEdit"/>
    <addaction name="menuView"/>
    <addaction name="menuOptions"/>
+   <addaction name="menuPlugins"/>
    <addaction name="menuHelp"/>
   </widget>
   <widget class="QToolBar" name="toolBar">
@@ -156,6 +163,7 @@
    <addaction name="separator"/>
    <addaction name="actionStart"/>
    <addaction name="actionStop"/>
+   <addaction name="actionOpenDestinationFolder"/>
    <addaction name="actionTopQueuePos"/>
    <addaction name="actionIncreaseQueuePos"/>
    <addaction name="actionDecreaseQueuePos"/>
@@ -485,9 +493,20 @@
     <string>Critical Messages</string>
    </property>
   </action>
-  <action name="actionCloseWindow">
+  <action name="actionOpenDestinationFolder">
    <property name="text">
-    <string>Close Window</string>
+    <string>Open Destination Folder</string>
+   </property>
+   <property name="iconText">
+    <string>Open Folder</string>
+   </property>
+  </action>
+  <action name="actionManagePlugins">
+   <property name="text">
+    <string>Manage Plugins...</string>
+   </property>
+   <property name="toolTip">
+    <string>Manage installed plugins</string>
    </property>
   </action>
  </widget>

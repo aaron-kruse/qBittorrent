@@ -46,6 +46,39 @@ window.qBittorrent.ContextMenu ??= (() => {
     };
 
     let lastShownContextMenu = null;
+
+    // only the last shown menu can be visible, so all menus share this listener
+    document.body.addEventListener("click", (event) => {
+        if (lastShownContextMenu === null)
+            return;
+
+        const parentNode = event.target.parentNode;
+
+        // make sure the click was on a context menu item
+        if ((parentNode !== null) && (parentNode.tagName.toLowerCase() === "li")) {
+            const grandParentNode = parentNode.parentNode;
+            if ((grandParentNode !== null) && (grandParentNode.classList.contains("contextMenu"))) {
+                const submenuNodes = parentNode.getElementsByTagName("ul");
+                if (submenuNodes.length > 0)
+                    return;
+            }
+        }
+
+        lastShownContextMenu.hide();
+        lastShownContextMenu.options.element = null;
+    });
+
+    // hide on Escape, without closing the window below
+    window.addEventListener("keydown", (event) => {
+        if ((event.key !== "Escape") || (lastShownContextMenu === null) || !lastShownContextMenu.menu.classList.contains("visible"))
+            return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        lastShownContextMenu.hide();
+        lastShownContextMenu.options.element = null;
+    }, true);
+
     class ContextMenu {
         constructor(options) {
             this.options = {
@@ -89,8 +122,9 @@ window.qBittorrent.ContextMenu ??= (() => {
             this.menu.style.top = "-999em";
 
             // position the menu
-            let xPosMenu = e.pageX + this.options.offsets.x;
-            let yPosMenu = e.pageY + this.options.offsets.y;
+            const point = e.changedTouches?.[0] ?? e;
+            let xPosMenu = point.clientX + this.options.offsets.x;
+            let yPosMenu = point.clientY + this.options.offsets.y;
             if ((xPosMenu + this.menu.offsetWidth) > document.documentElement.clientWidth)
                 xPosMenu -= this.menu.offsetWidth;
             if ((yPosMenu + this.menu.offsetHeight) > document.documentElement.clientHeight)
@@ -101,7 +135,7 @@ window.qBittorrent.ContextMenu ??= (() => {
                 yPosMenu = 0;
             this.menu.style.left = `${xPosMenu}px`;
             this.menu.style.top = `${yPosMenu}px`;
-            this.menu.style.position = "absolute";
+            this.menu.style.position = "fixed";
             this.menu.style.zIndex = "2000";
 
             // position the sub-menu
@@ -143,15 +177,24 @@ window.qBittorrent.ContextMenu ??= (() => {
             elem.addEventListener("touchend", (e) => {
                 const now = performance.now();
                 const touchStartAt = this.touchStartAt;
-                const touchStartEvent = this.touchStartEvent;
+                // unset before the first touchstart
+                const touchStartEvent = this.touchStartEvent ?? null;
 
                 this.touchStartAt = null;
                 this.touchStartEvent = null;
 
+                if (touchStartEvent === null)
+                    return;
+
                 const isTargetUnchanged = (Math.abs(e.changedTouches[0].pageX - touchStartEvent.changedTouches[0].pageX) <= 10) && (Math.abs(e.changedTouches[0].pageY - touchStartEvent.changedTouches[0].pageY) <= 10);
-                if (((now - touchStartAt) >= this.options.touchTimer) && isTargetUnchanged)
+                if (((now - touchStartAt) >= this.options.touchTimer) && isTargetUnchanged) {
+                    // the click that follows the touch would close the menu again,
+                    // and the menu of an enclosing element would replace it
+                    e.preventDefault();
+                    e.stopPropagation();
                     this.triggerMenu(touchStartEvent, elem);
-            }, { passive: true });
+                }
+            });
         }
 
         addTarget(t) {
@@ -208,24 +251,6 @@ window.qBittorrent.ContextMenu ??= (() => {
                     e.stopPropagation();
                 }
             });
-
-            // hide on body click
-            document.body.addEventListener("click", (event) => {
-                const parentNode = event.target.parentNode;
-
-                // make sure the click was on a context menu item
-                if ((parentNode !== null) && (parentNode.tagName.toLowerCase() === "li")) {
-                    const grandParentNode = parentNode.parentNode;
-                    if ((grandParentNode !== null) && (grandParentNode.classList.contains("contextMenu"))) {
-                        const submenuNodes = parentNode.getElementsByTagName("ul");
-                        if (submenuNodes.length > 0)
-                            return;
-                    }
-                }
-
-                this.hide();
-                this.options.element = null;
-            });
         }
 
         updateMenuItems() {}
@@ -261,13 +286,13 @@ window.qBittorrent.ContextMenu ??= (() => {
 
         // hide an item
         hideItem(item) {
-            this.menu.querySelector(`a[href$="${item}"]`).parentNode.classList.add("invisible");
+            this.menu.querySelector(`a[href$="${item}"]`).parentElement.classList.add("invisible");
             return this;
         }
 
         // show an item
         showItem(item) {
-            this.menu.querySelector(`a[href$="${item}"]`).parentNode.classList.remove("invisible");
+            this.menu.querySelector(`a[href$="${item}"]`).parentElement.classList.remove("invisible");
             return this;
         }
 
@@ -295,6 +320,15 @@ window.qBittorrent.ContextMenu ??= (() => {
                 this.options.actions[action](element, this, action);
             return this;
         }
+
+        setTooltip(item, text) {
+            const element = this.menu.querySelector(`a[href$="${item}"]`).parentElement;
+            if (text.length > 0)
+                element.title = text;
+            else
+                element.removeAttribute("title");
+            return this;
+        }
     }
 
     class FilterListContextMenu extends ContextMenu {
@@ -316,6 +350,7 @@ window.qBittorrent.ContextMenu ??= (() => {
         updateTorrentActions() {
             const torrentsVisible = torrentsTable.tableBody.children.length > 0;
             this.setEnabled("startTorrents", torrentsVisible)
+                .setEnabled("forceStartTorrents", torrentsVisible)
                 .setEnabled("stopTorrents", torrentsVisible)
                 .setEnabled("deleteTorrents", torrentsVisible);
         }
@@ -324,9 +359,7 @@ window.qBittorrent.ContextMenu ??= (() => {
     class TorrentsTableContextMenu extends ContextMenu {
         updateMenuItems() {
             let all_are_seq_dl = true;
-            let there_are_seq_dl = false;
             let all_are_f_l_piece_prio = true;
-            let there_are_f_l_piece_prio = false;
             let all_are_downloaded = true;
             let all_are_stopped = true;
             let there_are_stopped = false;
@@ -345,13 +378,9 @@ window.qBittorrent.ContextMenu ??= (() => {
 
                 if (data["seq_dl"] !== true)
                     all_are_seq_dl = false;
-                else
-                    there_are_seq_dl = true;
 
                 if (data["f_l_piece_prio"] !== true)
                     all_are_f_l_piece_prio = false;
-                else
-                    there_are_f_l_piece_prio = true;
 
                 if (data["progress"] !== 1) // not downloaded
                     all_are_downloaded = false;
@@ -413,20 +442,8 @@ window.qBittorrent.ContextMenu ??= (() => {
                 this.setItemChecked("superSeeding", all_are_super_seeding);
             }
             else {
-                const show_seq_dl = (all_are_seq_dl || !there_are_seq_dl);
-                const show_f_l_piece_prio = (all_are_f_l_piece_prio || !there_are_f_l_piece_prio);
-
-                this.menu.querySelector("a[href$=firstLastPiecePrio]").parentNode.classList.toggle("separator", (!show_seq_dl && show_f_l_piece_prio));
-
-                if (show_seq_dl)
-                    this.showItem("sequentialDownload");
-                else
-                    this.hideItem("sequentialDownload");
-
-                if (show_f_l_piece_prio)
-                    this.showItem("firstLastPiecePrio");
-                else
-                    this.hideItem("firstLastPiecePrio");
+                this.showItem("sequentialDownload");
+                this.showItem("firstLastPiecePrio");
 
                 this.setItemChecked("sequentialDownload", all_are_seq_dl);
                 this.setItemChecked("firstLastPiecePrio", all_are_f_l_piece_prio);
@@ -453,7 +470,7 @@ window.qBittorrent.ContextMenu ??= (() => {
 
             const contextTagList = document.getElementById("contextTagList");
             for (const tag of window.qBittorrent.Client.tagMap.keys()) {
-                const checkbox = contextTagList.querySelector(`a[href="#Tag/${tag}"] input[type="checkbox"]`);
+                const checkbox = contextTagList.querySelector(`a[href="#Tag/${CSS.escape(tag)}"] input[type="checkbox"]`);
                 const count = tagCount.get(tag);
                 const hasCount = (count !== undefined);
                 const isLesser = (count < selectedRows.length);
@@ -463,7 +480,7 @@ window.qBittorrent.ContextMenu ??= (() => {
 
             const contextCategoryList = document.getElementById("contextCategoryList");
             for (const category of window.qBittorrent.Client.categoryMap.keys()) {
-                const categoryIcon = contextCategoryList.querySelector(`a[href$="#Category/${category}"] img`);
+                const categoryIcon = contextCategoryList.querySelector(`a[href$="#Category/${CSS.escape(category)}"] img`);
                 const count = categoryCount.get(category);
                 const isEqual = ((count !== undefined) && (count === selectedRows.length));
                 categoryIcon.classList.toggle("highlightedCategoryIcon", isEqual);
@@ -479,7 +496,7 @@ window.qBittorrent.ContextMenu ??= (() => {
             const createMenuItem = (text, imgURL, clickFn) => {
                 const anchor = document.createElement("a");
                 anchor.textContent = text;
-                anchor.addEventListener("click", clickFn);
+                anchor.addEventListener("click", (_event) => clickFn());
 
                 const img = document.createElement("img");
                 img.src = imgURL;
@@ -491,8 +508,8 @@ window.qBittorrent.ContextMenu ??= (() => {
 
                 return item;
             };
-            contextCategoryList.appendChild(createMenuItem("QBT_TR(New...)QBT_TR[CONTEXT=TransferListWidget]", "images/list-add.svg", (event) => { torrentNewCategoryFN(); }));
-            contextCategoryList.appendChild(createMenuItem("QBT_TR(Reset)QBT_TR[CONTEXT=TransferListWidget]", "images/edit-clear.svg", (event) => { torrentSetCategoryFN(""); }));
+            contextCategoryList.appendChild(createMenuItem("QBT_TR_JS(New...)QBT_TR[CONTEXT=TransferListWidget]", "images/list-add.svg", torrentNewCategoryFN));
+            contextCategoryList.appendChild(createMenuItem("QBT_TR_JS(Reset)QBT_TR[CONTEXT=TransferListWidget]", "images/edit-clear.svg", () => torrentSetCategoryFN("")));
 
             const sortedCategories = [...categories.keys()];
             sortedCategories.sort(window.qBittorrent.Misc.naturalSortCollator.compare);
@@ -529,7 +546,7 @@ window.qBittorrent.ContextMenu ??= (() => {
             const createMenuItem = (text, imgURL, clickFn) => {
                 const anchor = document.createElement("a");
                 anchor.textContent = text;
-                anchor.addEventListener("click", clickFn);
+                anchor.addEventListener("click", (_event) => clickFn());
 
                 const img = document.createElement("img");
                 img.src = imgURL;
@@ -541,8 +558,8 @@ window.qBittorrent.ContextMenu ??= (() => {
 
                 return item;
             };
-            contextTagList.appendChild(createMenuItem("QBT_TR(Add...)QBT_TR[CONTEXT=TransferListWidget]", "images/list-add.svg", (event) => { torrentAddTagsFN(); }));
-            contextTagList.appendChild(createMenuItem("QBT_TR(Remove All)QBT_TR[CONTEXT=TransferListWidget]", "images/edit-clear.svg", (event) => { torrentRemoveAllTagsFN(); }));
+            contextTagList.appendChild(createMenuItem("QBT_TR_JS(Add...)QBT_TR[CONTEXT=TransferListWidget]", "images/list-add.svg", torrentAddTagsFN));
+            contextTagList.appendChild(createMenuItem("QBT_TR_JS(Remove All)QBT_TR[CONTEXT=TransferListWidget]", "images/edit-clear.svg", torrentRemoveAllTagsFN));
 
             const sortedTags = [...tags.keys()];
             sortedTags.sort(window.qBittorrent.Misc.naturalSortCollator.compare);
@@ -630,7 +647,7 @@ window.qBittorrent.ContextMenu ??= (() => {
 
     class SearchPluginsTableContextMenu extends ContextMenu {
         updateMenuItems() {
-            const enabledColumnIndex = (text) => {
+            const enabledColumnIndex = () => {
                 const columns = document.querySelectorAll("#searchPluginsTableFixedHeaderRow th");
                 return Array.prototype.findIndex.call(columns, (column => column.textContent === "Enabled"));
             };
@@ -715,30 +732,25 @@ window.qBittorrent.ContextMenu ??= (() => {
         }
     }
 
-    class RssArticleContextMenu extends ContextMenu {}
+    class RssArticleContextMenu extends ContextMenu {
+        updateMenuItems() {
+            const isMultiSelect = window.qBittorrent.Rss.rssArticleTable.selectedRowsIds().length > 1;
+
+            const label = isMultiSelect
+                ? "QBT_TR_JS(Open separate download windows)QBT_TR[CONTEXT=RSSWidget]"
+                : "QBT_TR_JS(Download torrent)QBT_TR[CONTEXT=RSSWidget]";
+            const downloadAnchor = this.menu.querySelector("a[href=\"#Download\"]");
+            downloadAnchor.querySelector("img").alt = label;
+            downloadAnchor.lastChild.nodeValue = ` ${label}`;
+
+            if (isMultiSelect)
+                this.showItem("OpenSharedDownloadWindow");
+            else
+                this.hideItem("OpenSharedDownloadWindow");
+        }
+    }
 
     class RssDownloaderRuleContextMenu extends ContextMenu {
-        adjustMenuPosition(e) {
-            this.updateMenuItems();
-
-            // draw the menu off-screen to know the menu dimensions
-            this.menu.style.left = "-999em";
-            this.menu.style.top = "-999em";
-            // position the menu
-            let xPosMenu = e.pageX + this.options.offsets.x - document.getElementById("rssdownloaderpage").offsetLeft;
-            let yPosMenu = e.pageY + this.options.offsets.y - document.getElementById("rssdownloaderpage").offsetTop;
-            if ((xPosMenu + this.menu.offsetWidth) > document.documentElement.clientWidth)
-                xPosMenu -= this.menu.offsetWidth;
-            if ((yPosMenu + this.menu.offsetHeight) > document.documentElement.clientHeight)
-                yPosMenu = document.documentElement.clientHeight - this.menu.offsetHeight;
-            xPosMenu = Math.max(xPosMenu, 0);
-            yPosMenu = Math.max(yPosMenu, 0);
-
-            this.menu.style.left = `${xPosMenu}px`;
-            this.menu.style.top = `${yPosMenu}px`;
-            this.menu.style.position = "absolute";
-            this.menu.style.zIndex = "2000";
-        }
         updateMenuItems() {
             const selectedRows = window.qBittorrent.RssDownloader.rssDownloaderRulesTable.selectedRowsIds();
             this.showItem("addRule");
@@ -747,18 +759,21 @@ window.qBittorrent.ContextMenu ??= (() => {
                     // menu when nothing selected
                     this.hideItem("deleteRule");
                     this.hideItem("renameRule");
+                    this.hideItem("cloneRule");
                     this.hideItem("clearDownloadedEpisodes");
                     break;
                 case 1:
                     // menu when single item selected
                     this.showItem("deleteRule");
                     this.showItem("renameRule");
+                    this.showItem("cloneRule");
                     this.showItem("clearDownloadedEpisodes");
                     break;
                 default:
                     // menu when multiple items selected
                     this.showItem("deleteRule");
                     this.hideItem("renameRule");
+                    this.hideItem("cloneRule");
                     this.showItem("clearDownloadedEpisodes");
                     break;
             }

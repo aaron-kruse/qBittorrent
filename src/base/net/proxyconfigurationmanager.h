@@ -29,23 +29,13 @@
 #pragma once
 
 #include <QObject>
+#include <QString>
 
-#include "base/global.h"
 #include "base/settingvalue.h"
+#include "proxytype.h"
 
 namespace Net
 {
-    Q_NAMESPACE
-
-    enum class ProxyType
-    {
-        None = 0,
-        HTTP = 1,
-        SOCKS5 = 2,
-        SOCKS4 = 5
-    };
-    Q_ENUM_NS(ProxyType)
-
     struct ProxyConfiguration
     {
         ProxyType type = ProxyType::None;
@@ -55,8 +45,9 @@ namespace Net
         QString username;
         QString password;
         bool hostnameLookupEnabled = true;
+
+        friend bool operator==(const ProxyConfiguration &left, const ProxyConfiguration &right) = default;
     };
-    bool operator==(const ProxyConfiguration &left, const ProxyConfiguration &right);
 
     class ProxyConfigurationManager final : public QObject
     {
