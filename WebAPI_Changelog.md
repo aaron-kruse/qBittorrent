@@ -27,6 +27,13 @@
   * Changing the WebUI password via `app/setPreferences` now terminates all other cookie-based sessions \
     The session that initiates the password change remains active. \
     API-key-based sessions are unaffected.
+* [#25614](https://github.com/qbittorrent/qBittorrent/pull/25614)
+  * `app/preferences` endpoint includes `minimum_seeds_enabled` (bool) and `minimum_seeds` (int) options
+  * `app/setPreferences` endpoint allows to set `minimum_seeds_enabled` (bool) and `minimum_seeds` (int) options
+  * `torrents/info` and `sync/maindata` endpoints include `minimum_seeds` (int) and `minimum_seeds_limit` (int) data
+  * `torrents/categories` and `sync/maindata` endpoints include `minimum_seeds_limit` (int) category data
+  * `torrents/add`, `torrents/createCategory` and `torrents/editCategory` endpoints accept `minimumSeedsLimit` (int) parameter
+  * `torrents/setShareLimits` endpoint requires `minimumSeedsLimit` (int) parameter
 
 ## 2.16.2
 
