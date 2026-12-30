@@ -53,6 +53,7 @@ public slots:
 
 private slots:
     void maindataAction();
+    void peersAction();
     void torrentPeersAction();
 
 private:
@@ -85,6 +86,8 @@ private:
 
     QVariantMap m_lastPeersResponse;
     QVariantMap m_lastAcceptedPeersResponse;
+    QVariantMap m_lastAllPeersResponse;
+    QVariantMap m_lastAcceptedAllPeersResponse;
 
     QHash<QString, QSet<BitTorrent::TorrentID>> m_knownTrackers;
 

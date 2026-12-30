@@ -390,6 +390,7 @@
         <file>private/rename_files.html</file>
         <file>private/rename_rule.html</file>
         <file>private/scripts/addtorrent.js</file>
+        <file>private/scripts/all-peers.js</file>
         <file>private/scripts/cache.js</file>
         <file>private/scripts/client.js</file>
         <file>private/scripts/client-data.js</file>
@@ -424,6 +425,7 @@
         <file>private/speedlimit.html</file>
         <file>private/views/about.html</file>
         <file>private/views/aboutToolbar.html</file>
+        <file>private/views/allPeers.html</file>
         <file>private/views/confirmAutoTMM.html</file>
         <file>private/views/confirmdeletion.html</file>
         <file>private/views/confirmRecheck.html</file>

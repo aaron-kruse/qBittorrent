@@ -39,6 +39,7 @@ window.qBittorrent.DynamicTable ??= (() => {
         return {
             TorrentsTable: TorrentsTable,
             TorrentPeersTable: TorrentPeersTable,
+            AllPeersTable: AllPeersTable,
             SearchResultsTable: SearchResultsTable,
             SearchPluginsTable: SearchPluginsTable,
             TorrentTrackersTable: TorrentTrackersTable,
@@ -1064,8 +1065,13 @@ window.qBittorrent.DynamicTable ??= (() => {
                 // required due to position: absolute breaks table layout
                 tds[i].style.width = `${this.columns[i].width}px`;
                 tds[i].style.maxWidth = `${this.columns[i].width}px`;
-                if (this.columns[i].dataProperties.some(prop => Object.hasOwn(data, prop)))
+                if (this.columns[i].dataProperties.some(prop => Object.hasOwn(data, prop))) {
                     this.columns[i].updateTd(tds[i], row);
+                }
+                else if (fullUpdate) {
+                    tds[i].textContent = "";
+                    tds[i].title = "";
+                }
             }
             row.data = {};
         }
@@ -1956,6 +1962,13 @@ window.qBittorrent.DynamicTable ??= (() => {
                 td.title = value;
             };
 
+        }
+    }
+
+    class AllPeersTable extends TorrentPeersTable {
+        initColumns() {
+            this.newColumn("torrent_name", "", "QBT_TR_JS(Torrent)QBT_TR[CONTEXT=PeerListWidget]", 200, true);
+            super.initColumns();
         }
     }
 
