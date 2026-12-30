@@ -37,6 +37,9 @@
   * `torrents/categories` and `sync/maindata` endpoints include `min_seed_count_limit` (int) category data
   * `torrents/add`, `torrents/createCategory` and `torrents/editCategory` endpoints accept `minSeedCountLimit` (int) parameter
   * `torrents/setShareLimits` endpoint requires `minSeedCountLimit` (int) parameter
+* [#00000](https://github.com/qbittorrent/qBittorrent/pull/00000)
+  * Add `sync/peers` endpoint with `rid` (int) as parameter for syncing the peers of all torrents \
+    Peers have the same data as in the `sync/torrentPeers` endpoint, with additional `torrent_hash` (string) and `torrent_name` (string) data.
 
 ## 2.16.2
 
