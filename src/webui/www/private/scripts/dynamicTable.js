@@ -39,6 +39,7 @@ window.qBittorrent.DynamicTable ??= (() => {
         return {
             TorrentsTable: TorrentsTable,
             TorrentPeersTable: TorrentPeersTable,
+            AllPeersTable: AllPeersTable,
             SearchResultsTable: SearchResultsTable,
             SearchPluginsTable: SearchPluginsTable,
             TorrentTrackersTable: TorrentTrackersTable,
@@ -1956,6 +1957,13 @@ window.qBittorrent.DynamicTable ??= (() => {
                 td.title = value;
             };
 
+        }
+    }
+
+    class AllPeersTable extends TorrentPeersTable {
+        initColumns() {
+            this.newColumn("torrent_name", "", "QBT_TR_JS(Torrent)QBT_TR[CONTEXT=PeerListWidget]", 200, true);
+            super.initColumns();
         }
     }
 

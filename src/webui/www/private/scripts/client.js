@@ -41,9 +41,11 @@ window.qBittorrent.Client ??= (() => {
             showSearchEngine: showSearchEngine,
             showRssReader: showRssReader,
             showLogViewer: showLogViewer,
+            showAllPeers: showAllPeers,
             isShowSearchEngine: isShowSearchEngine,
             isShowRssReader: isShowRssReader,
             isShowLogViewer: isShowLogViewer,
+            isShowAllPeers: isShowAllPeers,
             createAddTorrentWindow: createAddTorrentWindow,
             uploadTorrentFiles: uploadTorrentFiles,
             confirmAddTorrents: confirmAddTorrents,
@@ -75,6 +77,7 @@ window.qBittorrent.Client ??= (() => {
             "hide_zero_status_filters",
             "qbt_selected_log_levels",
             "search_in_filter",
+            "show_all_peers",
             "show_filters_sidebar",
             "show_log_viewer",
             "show_rss_reader",
@@ -149,6 +152,7 @@ window.qBittorrent.Client ??= (() => {
     let showingSearchEngine = false;
     let showingRssReader = false;
     let showingLogViewer = false;
+    let showingAllPeers = false;
 
     const showSearchEngine = (bool) => {
         showingSearchEngine = bool;
@@ -159,6 +163,9 @@ window.qBittorrent.Client ??= (() => {
     const showLogViewer = (bool) => {
         showingLogViewer = bool;
     };
+    const showAllPeers = (bool) => {
+        showingAllPeers = bool;
+    };
     const isShowSearchEngine = () => {
         return showingSearchEngine;
     };
@@ -167,6 +174,9 @@ window.qBittorrent.Client ??= (() => {
     };
     const isShowLogViewer = () => {
         return showingLogViewer;
+    };
+    const isShowAllPeers = () => {
+        return showingAllPeers;
     };
 
     const createAddTorrentWindow = (title, source, metadata = undefined, options = {}) => {
@@ -420,6 +430,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
     let isSearchPanelLoaded = false;
     let isLogPanelLoaded = false;
     let isRssPanelLoaded = false;
+    let isAllPeersPanelLoaded = false;
 
     const saveColumnSizes = () => {
         const filters_width = document.getElementById("Filters").getSize().x;
@@ -488,10 +499,22 @@ window.addEventListener("DOMContentLoaded", async (event) => {
         document.getElementById("logTabColumn").classList.add("invisible");
     };
 
+    const buildAllPeersTab = () => {
+        new MochaUI.Column({
+            id: "allPeersTabColumn",
+            placement: "main",
+            width: null
+        });
+
+        // start off hidden
+        document.getElementById("allPeersTabColumn").classList.add("invisible");
+    };
+
     buildTransfersTab();
     buildSearchTab();
     buildRssTab();
     buildLogTab();
+    buildAllPeersTab();
     MochaUI.initializeTabs("mainWindowTabsList");
 
     const handleFilterSelectionChange = (prevSelectedTorrent, currSelectedTorrent) => {
@@ -625,6 +648,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
     window.qBittorrent.Client.showSearchEngine((clientData.get("show_search_engine") ?? true) === true);
     window.qBittorrent.Client.showRssReader((clientData.get("show_rss_reader") ?? true) === true);
     window.qBittorrent.Client.showLogViewer(clientData.get("show_log_viewer") === true);
+    window.qBittorrent.Client.showAllPeers(clientData.get("show_all_peers") === true);
 
     // After Show Top Toolbar
     MochaUI.Desktop.setDesktopSize();
@@ -1497,6 +1521,12 @@ window.addEventListener("DOMContentLoaded", async (event) => {
         updateTabDisplay();
     });
 
+    document.getElementById("showAllPeersLink").addEventListener("click", (e) => {
+        window.qBittorrent.Client.showAllPeers(!window.qBittorrent.Client.isShowAllPeers());
+        clientData.set({ show_all_peers: window.qBittorrent.Client.isShowAllPeers() }).catch(console.error);
+        updateTabDisplay();
+    });
+
     const updateTabDisplay = () => {
         if (window.qBittorrent.Client.isShowRssReader()) {
             document.getElementById("showRssReaderLink").firstElementChild.style.visibility = "visible";
@@ -1540,8 +1570,22 @@ window.addEventListener("DOMContentLoaded", async (event) => {
                 document.getElementById("transfersTabLink").click();
         }
 
+        if (window.qBittorrent.Client.isShowAllPeers()) {
+            document.getElementById("showAllPeersLink").firstElementChild.style.visibility = "visible";
+            document.getElementById("mainWindowTabs").classList.remove("invisible");
+            document.getElementById("allPeersTabLink").classList.remove("invisible");
+            if (!MochaUI.Panels.instances.AllPeersPanel)
+                addAllPeersPanel();
+        }
+        else {
+            document.getElementById("showAllPeersLink").firstElementChild.style.visibility = "hidden";
+            document.getElementById("allPeersTabLink").classList.add("invisible");
+            if (document.getElementById("allPeersTabLink").classList.contains("selected"))
+                document.getElementById("transfersTabLink").click();
+        }
+
         // display no tabs
-        if (!window.qBittorrent.Client.isShowRssReader() && !window.qBittorrent.Client.isShowSearchEngine() && !window.qBittorrent.Client.isShowLogViewer())
+        if (!window.qBittorrent.Client.isShowRssReader() && !window.qBittorrent.Client.isShowSearchEngine() && !window.qBittorrent.Client.isShowLogViewer() && !window.qBittorrent.Client.isShowAllPeers())
             document.getElementById("mainWindowTabs").classList.add("invisible");
     };
 
@@ -1564,6 +1608,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
         hideSearchTab();
         hideRssTab();
         hideLogTab();
+        hideAllPeersTab();
 
         localPreferences.set("selected_window_tab", "transfers");
     };
@@ -1600,6 +1645,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
             hideTransfersTab();
             hideRssTab();
             hideLogTab();
+            hideAllPeersTab();
 
             localPreferences.set("selected_window_tab", "search");
         };
@@ -1637,6 +1683,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
             hideTransfersTab();
             hideSearchTab();
             hideLogTab();
+            hideAllPeersTab();
 
             localPreferences.set("selected_window_tab", "rss");
         };
@@ -1675,6 +1722,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
             hideTransfersTab();
             hideSearchTab();
             hideRssTab();
+            hideAllPeersTab();
 
             localPreferences.set("selected_window_tab", "log");
         };
@@ -1684,6 +1732,45 @@ window.addEventListener("DOMContentLoaded", async (event) => {
         document.getElementById("logTabColumn").classList.add("invisible");
         MochaUI.Desktop.setDesktopSize();
         window.qBittorrent.Log && window.qBittorrent.Log.unload();
+    };
+
+    const showAllPeersTab = (() => {
+        let allPeersTabInitialized = false;
+
+        return () => {
+            // we must wait until the panel is fully loaded before proceeding.
+            // this include's the panel's custom js, which is loaded via MochaUI.Panel's 'require' field.
+            // MochaUI loads these files asynchronously and thus all required libs may not be available immediately
+            if (!isAllPeersPanelLoaded) {
+                setTimeout(() => {
+                    showAllPeersTab();
+                }, 100);
+                return;
+            }
+
+            if (!allPeersTabInitialized) {
+                window.qBittorrent.AllPeers.init();
+                allPeersTabInitialized = true;
+            }
+            else {
+                window.qBittorrent.AllPeers.load();
+            }
+
+            document.getElementById("allPeersTabColumn").classList.remove("invisible");
+            customSyncMainDataInterval = 30000;
+            hideTransfersTab();
+            hideSearchTab();
+            hideRssTab();
+            hideLogTab();
+
+            localPreferences.set("selected_window_tab", "all_peers");
+        };
+    })();
+
+    const hideAllPeersTab = () => {
+        document.getElementById("allPeersTabColumn").classList.add("invisible");
+        MochaUI.Desktop.setDesktopSize();
+        window.qBittorrent.AllPeers && window.qBittorrent.AllPeers.unload();
     };
 
     const addSearchPanel = () => {
@@ -1768,6 +1855,31 @@ window.addEventListener("DOMContentLoaded", async (event) => {
             collapsible: false,
             content: "",
             column: "logTabColumn",
+            height: null
+        });
+    };
+
+    const addAllPeersPanel = () => {
+        new MochaUI.Panel({
+            id: "AllPeersPanel",
+            title: "All Peers",
+            header: false,
+            padding: {
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0
+            },
+            loadMethod: "xhr",
+            contentURL: "views/allPeers.html?v=${CACHEID}",
+            require: {
+                js: ["scripts/all-peers.js?v=${CACHEID}"],
+                onload: () => {
+                    isAllPeersPanelLoaded = true;
+                },
+            },
+            content: "",
+            column: "allPeersTabColumn",
             height: null
         });
     };
@@ -1947,6 +2059,7 @@ window.addEventListener("DOMContentLoaded", async (event) => {
     document.getElementById("searchTabLink").addEventListener("click", (event) => { showSearchTab(); });
     document.getElementById("rssTabLink").addEventListener("click", (event) => { showRssTab(); });
     document.getElementById("logTabLink").addEventListener("click", (event) => { showLogTab(); });
+    document.getElementById("allPeersTabLink").addEventListener("click", (event) => { showAllPeersTab(); });
     updateTabDisplay();
 
     const registerDragAndDrop = () => {
@@ -2105,6 +2218,9 @@ window.addEventListener("DOMContentLoaded", async (event) => {
             case "log":
                 window.qBittorrent.Log.load();
                 break;
+            case "all_peers":
+                window.qBittorrent.AllPeers.load();
+                break;
             case "transfers":
                 syncData(100);
                 updatePropertiesPanel();
@@ -2131,6 +2247,10 @@ window.addEventListener("load", async (event) => {
         case "log":
             if (window.qBittorrent.Client.isShowLogViewer())
                 targetElementID = "logTabLink";
+            break;
+        case "all_peers":
+            if (window.qBittorrent.Client.isShowAllPeers())
+                targetElementID = "allPeersTabLink";
             break;
         case "transfers":
             targetElementID = "transfersTabLink";
