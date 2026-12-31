@@ -40,6 +40,9 @@
 * [#25663](https://github.com/qbittorrent/qBittorrent/pull/25663)
   * Add `torrents/adjustShareLimits` endpoint with `hashes` (string) and optional `ratioLimit` (float), `seedingTimeLimit` (int), `inactiveSeedingTimeLimit` (int) and `minSeedCountLimit` (int) as parameters for adjusting the existing share limits of torrents by the given amounts (accepts `POST` requests only) \
     Negative amounts decrease the limits. Limits that are omitted, or set to default or unlimited, are left unchanged.
+* [#00000](https://github.com/qbittorrent/qBittorrent/pull/00000)
+  * Add `sync/peers` endpoint with `rid` (int) as parameter for syncing the peers of all torrents \
+    Peers have the same data as in the `sync/torrentPeers` endpoint, with additional `torrent_hash` (string) and `torrent_name` (string) data.
 
 ## 2.16.2
 

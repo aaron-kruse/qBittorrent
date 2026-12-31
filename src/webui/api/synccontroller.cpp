@@ -60,8 +60,9 @@ namespace
     const QString KEY_SYNC_MAINDATA_SESSION_STATE = u"session_state"_s;
     const QString KEY_SYNC_MAINDATA_USE_ALT_SPEED_LIMITS = u"use_alt_speed_limits"_s;
 
-    // Sync torrent peers keys
-    const QString KEY_SYNC_TORRENT_PEERS_SHOW_FLAGS = u"show_flags"_s;
+    // Sync peers keys
+    const QString KEY_SYNC_PEERS_PEERS = u"peers"_s;
+    const QString KEY_SYNC_PEERS_SHOW_FLAGS = u"show_flags"_s;
 
     // Peer keys
     const QString KEY_PEER_CLIENT = u"client"_s;
@@ -80,6 +81,8 @@ namespace
     const QString KEY_PEER_PROGRESS = u"progress"_s;
     const QString KEY_PEER_RELEVANCE = u"relevance"_s;
     const QString KEY_PEER_CONTRIBUTION = u"contribution"_s;
+    const QString KEY_PEER_TORRENT_HASH = u"torrent_hash"_s;
+    const QString KEY_PEER_TORRENT_NAME = u"torrent_name"_s;
     const QString KEY_PEER_TOT_DOWN = u"downloaded"_s;
     const QString KEY_PEER_TOT_UP = u"uploaded"_s;
     const QString KEY_PEER_UP_SPEED = u"up_speed"_s;
@@ -379,6 +382,94 @@ namespace
         syncData[KEY_RESPONSE_ID] = responseId;
 
         return QJsonObject::fromVariantMap(syncData);
+    }
+
+    QVariantHash serializePeers(const BitTorrent::Torrent *torrent, const QList<BitTorrent::PeerInfo> &peersList)
+    {
+        const auto *pref = Preferences::instance();
+        const bool resolvePeerHostNames = pref->resolvePeerHostNames();
+        const bool resolvePeerCountries = pref->resolvePeerCountries();
+
+        QVariantHash peers;
+        peers.reserve(peersList.size());
+
+        for (const BitTorrent::PeerInfo &pi : peersList)
+        {
+            const BitTorrent::PeerAddress address = pi.address();
+            const bool useI2PSocket = pi.useI2PSocket();
+
+            if (address.ip.isNull() && !useI2PSocket)
+                continue;
+
+            QVariantMap peer =
+            {
+                {KEY_PEER_CLIENT, pi.client()},
+                {KEY_PEER_ID_CLIENT, pi.peerIdClient()},
+                {KEY_PEER_PROGRESS, pi.progress()},
+                {KEY_PEER_DOWN_SPEED, pi.payloadDownSpeed()},
+                {KEY_PEER_UP_SPEED, pi.payloadUpSpeed()},
+                {KEY_PEER_TOT_DOWN, pi.totalDownload()},
+                {KEY_PEER_TOT_UP, pi.totalUpload()},
+                {KEY_PEER_CONNECTION_TYPE, pi.connectionType()},
+                {KEY_PEER_FLAGS, pi.flags()},
+                {KEY_PEER_FLAGS_DESCRIPTION, pi.flagsDescription()},
+                {KEY_PEER_RELEVANCE, pi.relevance()}
+            };
+
+            const qlonglong totalUpload = pi.totalUpload();
+            qreal contribution = 0;
+
+            if (totalUpload > 0)
+            {
+                const qlonglong totalSize = (torrent->totalSize() <= 0) ? totalUpload : torrent->totalSize();
+                const qreal progressBytes = pi.progress() * totalSize;
+                contribution = static_cast<qreal>(totalUpload) / ((progressBytes <= 0) ? totalSize : progressBytes);
+            }
+
+            peer[KEY_PEER_CONTRIBUTION] = contribution;
+
+            if (torrent->hasMetadata())
+            {
+                const PathList filePaths = torrent->info().filesForPiece(pi.downloadingPieceIndex());
+                QStringList filesForPiece;
+                filesForPiece.reserve(filePaths.size());
+                for (const Path &filePath : filePaths)
+                    filesForPiece.append(filePath.toString());
+                peer.insert(KEY_PEER_FILES, filesForPiece.join(u'\n'));
+            }
+
+            if (useI2PSocket)
+            {
+                const QString i2pAddress = pi.I2PAddress();
+                peer[KEY_PEER_I2P_DEST] = i2pAddress;
+                peers[i2pAddress] = peer;
+            }
+            else
+            {
+                peer[KEY_PEER_IP] = address.ip.toString();
+                peer[KEY_PEER_PORT] = address.port;
+
+                peer[KEY_PEER_HOST_NAME] = resolvePeerHostNames
+                    ? Net::ReverseResolution::instance()->resolve(address.ip)
+                    : QString();
+
+                if (resolvePeerCountries)
+                {
+                    const QString country = pi.country();
+                    peer[KEY_PEER_COUNTRY_CODE] = country.toLower();
+                    peer[KEY_PEER_COUNTRY] = Net::GeoIPManager::CountryName(country);
+                }
+                else
+                {
+                    peer[KEY_PEER_COUNTRY_CODE] = {};
+                    peer[KEY_PEER_COUNTRY] = {};
+                }
+
+                peers[address.toString()] = peer;
+            }
+        }
+
+        return peers;
     }
 
     void addAnnounceStats(QVariantMap &serializedTorrent, const BitTorrent::Torrent *torrent)
@@ -811,95 +902,45 @@ void SyncController::torrentPeersAction()
         throw APIError(APIErrorType::NotFound);
 
     QVariantMap data;
-    QVariantHash peers;
-
-    const QList<BitTorrent::PeerInfo> peersList = torrent->fetchPeerInfo().takeResult();
-
-    const auto *pref = Preferences::instance();
-    const bool resolvePeerHostNames = pref->resolvePeerHostNames();
-    const bool resolvePeerCountries = pref->resolvePeerCountries();
-
-    data[KEY_SYNC_TORRENT_PEERS_SHOW_FLAGS] = resolvePeerCountries;
-
-    for (const BitTorrent::PeerInfo &pi : peersList)
-    {
-        const BitTorrent::PeerAddress address = pi.address();
-        const bool useI2PSocket = pi.useI2PSocket();
-
-        if (address.ip.isNull() && !useI2PSocket)
-            continue;
-
-        QVariantMap peer =
-        {
-            {KEY_PEER_CLIENT, pi.client()},
-            {KEY_PEER_ID_CLIENT, pi.peerIdClient()},
-            {KEY_PEER_PROGRESS, pi.progress()},
-            {KEY_PEER_DOWN_SPEED, pi.payloadDownSpeed()},
-            {KEY_PEER_UP_SPEED, pi.payloadUpSpeed()},
-            {KEY_PEER_TOT_DOWN, pi.totalDownload()},
-            {KEY_PEER_TOT_UP, pi.totalUpload()},
-            {KEY_PEER_CONNECTION_TYPE, pi.connectionType()},
-            {KEY_PEER_FLAGS, pi.flags()},
-            {KEY_PEER_FLAGS_DESCRIPTION, pi.flagsDescription()},
-            {KEY_PEER_RELEVANCE, pi.relevance()}
-        };
-
-        const qlonglong totalUpload = pi.totalUpload();
-        qreal contribution = 0;
-
-        if (totalUpload > 0)
-        {
-            const qlonglong totalSize = (torrent->totalSize() <= 0) ? totalUpload : torrent->totalSize();
-            const qreal progressBytes = pi.progress() * totalSize;
-            contribution = static_cast<qreal>(totalUpload) / ((progressBytes <= 0) ? totalSize : progressBytes);
-        }
-
-        peer[KEY_PEER_CONTRIBUTION] = contribution;
-
-        if (torrent->hasMetadata())
-        {
-            const PathList filePaths = torrent->info().filesForPiece(pi.downloadingPieceIndex());
-            QStringList filesForPiece;
-            filesForPiece.reserve(filePaths.size());
-            for (const Path &filePath : filePaths)
-                filesForPiece.append(filePath.toString());
-            peer.insert(KEY_PEER_FILES, filesForPiece.join(u'\n'));
-        }
-
-        if (useI2PSocket)
-        {
-            const QString i2pAddress = pi.I2PAddress();
-            peer[KEY_PEER_I2P_DEST] = i2pAddress;
-            peers[i2pAddress] = peer;
-        }
-        else
-        {
-            peer[KEY_PEER_IP] = address.ip.toString();
-            peer[KEY_PEER_PORT] = address.port;
-
-            peer[KEY_PEER_HOST_NAME] = resolvePeerHostNames
-                ? Net::ReverseResolution::instance()->resolve(address.ip)
-                : QString();
-
-            if (resolvePeerCountries)
-            {
-                const QString country = pi.country();
-                peer[KEY_PEER_COUNTRY_CODE] = country.toLower();
-                peer[KEY_PEER_COUNTRY] = Net::GeoIPManager::CountryName(country);
-            }
-            else
-            {
-                peer[KEY_PEER_COUNTRY_CODE] = {};
-                peer[KEY_PEER_COUNTRY] = {};
-            }
-
-            peers[address.toString()] = peer;
-        }
-    }
-    data[u"peers"_s] = peers;
+    data[KEY_SYNC_PEERS_SHOW_FLAGS] = Preferences::instance()->resolvePeerCountries();
+    data[KEY_SYNC_PEERS_PEERS] = serializePeers(torrent, torrent->fetchPeerInfo().takeResult());
 
     const int acceptedResponseId = params()[u"rid"_s].toInt();
     setResult(generateSyncData(acceptedResponseId, data, m_lastAcceptedPeersResponse, m_lastPeersResponse));
+}
+
+// GET param:
+//   - rid (int): last response id
+void SyncController::peersAction()
+{
+    const auto *session = BitTorrent::Session::instance();
+    const QHash<BitTorrent::TorrentID, QList<BitTorrent::PeerInfo>> torrentPeers = session->fetchPeerInfo().takeResult();
+
+    QVariantHash peers;
+    for (auto it = torrentPeers.cbegin(); it != torrentPeers.cend(); ++it)
+    {
+        const BitTorrent::Torrent *torrent = session->getTorrent(it.key());
+        if (!torrent)
+            continue;
+
+        const QString torrentHash = it.key().toString();
+        const QString torrentName = torrent->name();
+        const QVariantHash serializedPeers = serializePeers(torrent, it.value());
+        for (auto peerIt = serializedPeers.cbegin(); peerIt != serializedPeers.cend(); ++peerIt)
+        {
+            QVariantMap peer = peerIt.value().toMap();
+            peer[KEY_PEER_TORRENT_HASH] = torrentHash;
+            peer[KEY_PEER_TORRENT_NAME] = torrentName;
+            peers[torrentHash + u'_' + peerIt.key()] = peer;
+        }
+    }
+
+    QVariantMap data;
+    data[KEY_SYNC_PEERS_SHOW_FLAGS] = Preferences::instance()->resolvePeerCountries();
+    data[KEY_SYNC_PEERS_PEERS] = peers;
+
+    const int acceptedResponseId = params()[u"rid"_s].toInt();
+    setResult(generateSyncData(acceptedResponseId, data, m_lastAcceptedAllPeersResponse, m_lastAllPeersResponse));
 }
 
 void SyncController::onCategoryAdded(const QString &categoryName)
