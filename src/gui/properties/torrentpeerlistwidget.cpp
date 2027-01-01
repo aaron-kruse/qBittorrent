@@ -48,7 +48,7 @@
 #include "propertieswidget.h"
 
 TorrentPeerListWidget::TorrentPeerListWidget(PropertiesWidget *parent)
-    : PeerListWidget(Preferences::instance()->getPeerListState(), false, parent)
+    : PeerListWidget(Preferences::instance()->getPeerListState(), u"GUI/Qt6/TorrentProperties/PeerList"_s, false, parent)
     , m_properties(parent)
 {
 }

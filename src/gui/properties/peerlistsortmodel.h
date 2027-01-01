@@ -30,6 +30,7 @@
 
 #include <QSortFilterProxyModel>
 
+#include "base/settingvalue.h"
 #include "base/utils/compare.h"
 
 class PeerListSortModel final : public QSortFilterProxyModel
@@ -43,10 +44,19 @@ public:
         UnderlyingDataRole = Qt::UserRole
     };
 
-    explicit PeerListSortModel(QObject *parent = nullptr);
+    explicit PeerListSortModel(const QString &settingsGroup, QObject *parent = nullptr);
+
+    void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
 private:
+    int compare(const QModelIndex &left, const QModelIndex &right) const;
+
     bool lessThan(const QModelIndex &left, const QModelIndex &right) const override;
 
-    Utils::Compare::NaturalLessThan<Qt::CaseInsensitive> m_naturalLessThan;
+    CachedSettingValue<int> m_subSortColumn;
+    CachedSettingValue<int> m_subSortOrder;
+    int m_lastSortColumn = -1;
+    int m_lastSortOrder = 0;
+
+    Utils::Compare::NaturalCompare<Qt::CaseInsensitive> m_naturalCompare;
 };

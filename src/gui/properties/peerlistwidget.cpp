@@ -88,7 +88,7 @@ namespace
     }
 }
 
-PeerListWidget::PeerListWidget(const QByteArray &headerState, const bool hasTorrentColumn, QWidget *parent)
+PeerListWidget::PeerListWidget(const QByteArray &headerState, const QString &settingsGroup, const bool hasTorrentColumn, QWidget *parent)
     : QTreeView(parent)
     , m_hasTorrentColumn(hasTorrentColumn)
 {
@@ -133,8 +133,8 @@ PeerListWidget::PeerListWidget(const QByteArray &headerState, const bool hasTorr
     m_listModel->setHeaderData(PeerListColumns::RELEVANCE, Qt::Horizontal, QVariant(Qt::AlignRight | Qt::AlignVCenter), Qt::TextAlignmentRole);
     m_listModel->setHeaderData(PeerListColumns::CONTRIBUTION, Qt::Horizontal, QVariant(Qt::AlignRight | Qt::AlignVCenter), Qt::TextAlignmentRole);
     // Proxy model to support sorting without actually altering the underlying model
-    m_proxyModel = new PeerListSortModel(this);
-    m_proxyModel->setDynamicSortFilter(true);
+    m_proxyModel = new PeerListSortModel(settingsGroup, this);
+    m_proxyModel->setDynamicSortFilter(false);
     m_proxyModel->setSourceModel(m_listModel);
     m_proxyModel->setSortCaseSensitivity(Qt::CaseInsensitive);
     setModel(m_proxyModel);
@@ -188,11 +188,9 @@ PeerListWidget::PeerListWidget(const QByteArray &headerState, const bool hasTorr
     // SIGNAL/SLOT
     header()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(header(), &QWidget::customContextMenuRequested, this, &PeerListWidget::displayColumnHeaderMenu);
-    connect(header(), &QHeaderView::sectionClicked, this, &PeerListWidget::handleSortColumnChanged);
     connect(header(), &QHeaderView::sectionMoved, this, &PeerListWidget::saveSettings);
     connect(header(), &QHeaderView::sectionResized, this, &PeerListWidget::saveSettings);
     connect(header(), &QHeaderView::sortIndicatorChanged, this, &PeerListWidget::saveSettings);
-    handleSortColumnChanged(header()->sortIndicatorSection());
     const auto *copyHotkey = new QShortcut(QKeySequence::Copy, this, nullptr, nullptr, Qt::WidgetShortcut);
     connect(copyHotkey, &QShortcut::activated, this, &PeerListWidget::copySelectedPeers);
     const auto *deleteHotkey = new QShortcut(Utils::KeySequence::deleteItem(), this, nullptr, nullptr, Qt::WidgetShortcut);
@@ -440,6 +438,8 @@ void PeerListWidget::updatePeers(const QHash<const BitTorrent::Torrent *, QList<
 
         m_listModel->removeRow(item->row());
     }
+
+    m_proxyModel->sort(m_proxyModel->sortColumn(), m_proxyModel->sortOrder());
 }
 
 void PeerListWidget::updatePeer(const int row, const BitTorrent::Torrent *torrent, const BitTorrent::PeerInfo &peer, const bool hideZeroValues)
@@ -516,6 +516,7 @@ void PeerListWidget::updatePeer(const int row, const BitTorrent::Torrent *torren
             m_listModel->setData(m_listModel->index(row, PeerListColumns::COUNTRY), icon, Qt::DecorationRole);
             const QString countryName = Net::GeoIPManager::CountryName(peer.country());
             m_listModel->setData(m_listModel->index(row, PeerListColumns::COUNTRY), countryName, Qt::ToolTipRole);
+            m_listModel->setData(m_listModel->index(row, PeerListColumns::COUNTRY), countryName, PeerListSortModel::UnderlyingDataRole);
         }
     }
 }
@@ -540,14 +541,6 @@ void PeerListWidget::handleResolved(const QHostAddress &ip, const QString &hostn
     const QSet<QStandardItem *> items = m_itemsByIP.value(ip);
     for (QStandardItem *item : items)
         item->setData(hostname, Qt::DisplayRole);
-}
-
-void PeerListWidget::handleSortColumnChanged(const int col)
-{
-    if (col == PeerListColumns::COUNTRY)
-        m_proxyModel->setSortRole(Qt::ToolTipRole);
-    else
-        m_proxyModel->setSortRole(PeerListSortModel::UnderlyingDataRole);
 }
 
 void PeerListWidget::wheelEvent(QWheelEvent *event)

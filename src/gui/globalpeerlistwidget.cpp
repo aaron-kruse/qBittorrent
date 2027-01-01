@@ -43,7 +43,7 @@
 #include "base/preferences.h"
 
 GlobalPeerListWidget::GlobalPeerListWidget(QWidget *parent)
-    : PeerListWidget(Preferences::instance()->getGlobalPeerListState(), true, parent)
+    : PeerListWidget(Preferences::instance()->getGlobalPeerListState(), u"GUI/Qt6/GlobalPeerList"_s, true, parent)
     , m_storeResolveCountries {u"GUI/Qt6/GlobalPeerList/ResolveCountries"_s}
 {
     if (Preferences::instance()->getGlobalPeerListState().isEmpty())

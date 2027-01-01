@@ -86,7 +86,7 @@ public:
     void clear();
 
 protected:
-    PeerListWidget(const QByteArray &headerState, bool hasTorrentColumn, QWidget *parent);
+    PeerListWidget(const QByteArray &headerState, const QString &settingsGroup, bool hasTorrentColumn, QWidget *parent);
 
     void addPeerActions(QMenu *menu);
     void updatePeers(const QHash<const BitTorrent::Torrent *, QList<BitTorrent::PeerInfo>> &torrentPeers);
@@ -97,7 +97,6 @@ private slots:
     void displayColumnHeaderMenu();
     void banSelectedPeers();
     void copySelectedPeers();
-    void handleSortColumnChanged(int col);
     void handleResolved(const QHostAddress &ip, const QString &hostname) const;
 
 private:

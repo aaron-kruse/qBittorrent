@@ -31,17 +31,42 @@
 #include <QMetaType>
 
 #include "base/bittorrent/peeraddress.h"
+#include "base/global.h"
 #include "peerlistwidget.h"
 
-PeerListSortModel::PeerListSortModel(QObject *parent)
+namespace
+{
+    int adjustSubSortColumn(const int column)
+    {
+        return ((column >= 0) && (column < PeerListWidget::IP_HIDDEN))
+                   ? column : PeerListWidget::IP;
+    }
+}
+
+PeerListSortModel::PeerListSortModel(const QString &settingsGroup, QObject *parent)
     : QSortFilterProxyModel(parent)
+    , m_subSortColumn {settingsGroup + u"/SubSortColumn"_s, PeerListWidget::IP, adjustSubSortColumn}
+    , m_subSortOrder {settingsGroup + u"/SubSortOrder"_s, 0}
 {
     setSortRole(UnderlyingDataRole);
 }
 
-bool PeerListSortModel::lessThan(const QModelIndex &left, const QModelIndex &right) const
+void PeerListSortModel::sort(const int column, const Qt::SortOrder order)
 {
-    switch (sortColumn())
+    if ((m_lastSortColumn != column) && (m_lastSortColumn != -1))
+    {
+        m_subSortColumn = m_lastSortColumn;
+        m_subSortOrder = m_lastSortOrder;
+    }
+    m_lastSortColumn = column;
+    m_lastSortOrder = ((order == Qt::AscendingOrder) ? 0 : 1);
+
+    QSortFilterProxyModel::sort(column, order);
+}
+
+int PeerListSortModel::compare(const QModelIndex &left, const QModelIndex &right) const
+{
+    switch (left.column())
     {
     case PeerListWidget::IP:
         {
@@ -50,8 +75,14 @@ bool PeerListSortModel::lessThan(const QModelIndex &left, const QModelIndex &rig
             const QVariant rightData = right.data(UnderlyingDataRole);
 
             if ((leftData.metaType() == peerAddressType) && (rightData.metaType() == peerAddressType))
-                return leftData.value<BitTorrent::PeerAddress>() < rightData.value<BitTorrent::PeerAddress>();
-            return m_naturalLessThan(leftData.toString(), rightData.toString());
+            {
+                const auto leftAddress = leftData.value<BitTorrent::PeerAddress>();
+                const auto rightAddress = rightData.value<BitTorrent::PeerAddress>();
+                if (leftAddress == rightAddress)
+                    return 0;
+                return (leftAddress < rightAddress) ? -1 : 1;
+            }
+            return m_naturalCompare(leftData.toString(), rightData.toString());
         }
 
     case PeerListWidget::CLIENT:
@@ -59,10 +90,30 @@ bool PeerListSortModel::lessThan(const QModelIndex &left, const QModelIndex &rig
         {
             const QString strL = left.data(UnderlyingDataRole).toString();
             const QString strR = right.data(UnderlyingDataRole).toString();
-            return m_naturalLessThan(strL, strR);
+            return m_naturalCompare(strL, strR);
         }
 
     default:
-        return QSortFilterProxyModel::lessThan(left, right);
+        if (QSortFilterProxyModel::lessThan(left, right))
+            return -1;
+        return QSortFilterProxyModel::lessThan(right, left) ? 1 : 0;
     };
+}
+
+bool PeerListSortModel::lessThan(const QModelIndex &left, const QModelIndex &right) const
+{
+    Q_ASSERT(left.column() == right.column());
+
+    const int result = compare(left, right);
+    if (result == 0)
+    {
+        const int subResult = compare(left.sibling(left.row(), m_subSortColumn), right.sibling(right.row(), m_subSortColumn));
+        // Qt inverses lessThan() result when ordered descending.
+        // For sub-sorting we have to do it manually.
+        // When both are ordered descending subResult must be double-inversed, which is the same as no inversion.
+        const bool inverseSubResult = (m_lastSortOrder != m_subSortOrder); // exactly one is descending
+        return (inverseSubResult ? (subResult > 0) : (subResult < 0));
+    }
+
+    return result < 0;
 }
